@@ -1,9 +1,31 @@
-from fastapi import FastAPI,HTTPException
+from fastapi import FastAPI,HTTPException,Request
 from pydantic import BaseModel,Field
 
 app = FastAPI()
 
 tickets = []
+
+def get_ticket_by_id(tickets:list,ticket_id:int):
+    for ticket in tickets:
+        if ticket["id"] == ticket_id:
+            return ticket
+    return None
+
+def get_by_status_priority(tickets,search_by:str,priority:str = None,status:str = None):
+    chosen_tickets = []
+    for ticket in tickets:
+        if search_by == "priority":
+            condition = ticket["priority"] == priority
+        elif search_by == "status":
+            condition = ticket["status"] == status.upper()
+        else:
+            condition = ticket["status"] == status and ticket["priority"] == priority
+        if condition:
+            chosen_tickets.append(ticket)
+    return chosen_tickets
+        
+
+
 
 class Ticket(BaseModel):
     customer_name:str
@@ -39,22 +61,11 @@ def get_tickets(priority:str | None = None,status:str | None = None):
     if not priority and not status:
         return tickets
     if priority and not status:
-        priority_tickets = []
-        for ticket in tickets:
-            if ticket["priority"] == priority:
-                priority_tickets.append(ticket)
-        return priority_tickets
-    if status and not priority:
-        status_tickets = []
-        for ticket in tickets:
-            if ticket["status"] == status:
-                status_tickets.append(ticket)
-        return priority_tickets
-    chosen_tickets = []
-    for ticket in tickets:
-        if ticket["status"] == status or ticket["priority"] == priority:
-            chosen_tickets.append(ticket)
-    return chosen_tickets
+        return get_by_status_priority(tickets,"priority",priority=priority)
+    elif status and not priority:
+        return get_by_status_priority(tickets,"status",status=status)
+    else:
+        return get_by_status_priority(tickets,"status and priority",priority,status)
 
 @app.get("/tickets/summary")
 def get_tickets_summary():
@@ -81,36 +92,32 @@ def get_tickets_summary():
 }
 
 @app.get("/tickets/{ticket_id}")
-def get_ticket_by_id(ticket_id:int):
-    for ticket in tickets:
-        if ticket["id"] == ticket_id:
-            return ticket
+def get_by_id(ticket_id:int):
+    ticket = get_ticket_by_id(tickets,ticket_id)
+    if ticket:
+        return ticket
     raise HTTPException(status_code=404,detail="Ticket not found")
 
 @app.patch("/tickets/{ticket_id}/status")
 def update_status(ticket_id:int,status:Status):
     if status.status.upper() not in ["OPEN","IN_PROGRESS","CLOSED"]:
         raise HTTPException(status_code=422,detail="not aloud status")
-    for ticket in tickets:
-        if ticket["id"] == ticket_id:
-            if ticket["status"] == "CLOSED" or ticket["status"] == status.status.upper():
-                raise HTTPException(status_code=409,detail="Status change prohibited")
-            ticket.update({"status":status.status.upper().strip()})
-            return {"message":"ticket updated succesffully"}
-    raise HTTPException(status_code=404,detail="ticket not found")
+    ticket = get_ticket_by_id(tickets,ticket_id)
+    if not ticket:
+        raise HTTPException(status_code=404,detail="ticket not found")    
+    if ticket["status"] == "CLOSED" or ticket["status"] == status.status.upper():
+        raise HTTPException(status_code=409,detail="Status change prohibited")
+    ticket.update({"status":status.status.upper().strip()})
+    return {"message":"ticket updated succesffully"}
 
 @app.delete("/tickets/{ticket_id}",status_code=204)
 def delete_ricket(ticket_id:int):
-    found = False
-    for ticket in tickets:
-        if ticket["id"] == ticket_id:
-            if ticket["status"] != "CLOSED":
-                raise HTTPException(status_code=409,detail="the ticket is not closed yet!")
-            tickets.remove(ticket)
-            found = True
-            break
-    if not found:
+    ticket = get_ticket_by_id(tickets,ticket_id)
+    if not ticket:
         raise HTTPException(status_code=404,detail="ticket not found")
+    if ticket["status"] != "CLOSED":
+        raise HTTPException(status_code=409,detail="the ticket is not closed yet!")
+    tickets.remove(ticket)
 
 
 

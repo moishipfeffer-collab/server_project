@@ -91,6 +91,12 @@ def get_tickets_summary():
 "high_priority_active": high_priority_active
 }
 
+@app.middleware("http")
+async def request_info(request:Request,call_next):
+    response = await call_next(request)
+    print(f"{request.method} {request.url.path} -> {response.status_code}")
+    return response
+
 @app.get("/tickets/{ticket_id}")
 def get_by_id(ticket_id:int):
     ticket = get_ticket_by_id(tickets,ticket_id)

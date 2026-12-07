@@ -1,31 +1,10 @@
 from fastapi import FastAPI,HTTPException,Request
 from pydantic import BaseModel,Field
+from helpres import get_by_status_priority,get_ticket_by_id
 
 app = FastAPI()
 
 tickets = []
-
-def get_ticket_by_id(tickets:list,ticket_id:int):
-    for ticket in tickets:
-        if ticket["id"] == ticket_id:
-            return ticket
-    return None
-
-def get_by_status_priority(tickets,search_by:str,priority:str = None,status:str = None):
-    chosen_tickets = []
-    for ticket in tickets:
-        if search_by == "priority":
-            condition = ticket["priority"] == priority
-        elif search_by == "status":
-            condition = ticket["status"] == status.upper()
-        else:
-            condition = ticket["status"] == status and ticket["priority"] == priority
-        if condition:
-            chosen_tickets.append(ticket)
-    return chosen_tickets
-        
-
-
 
 class Ticket(BaseModel):
     customer_name:str
@@ -70,19 +49,10 @@ def get_tickets(priority:str | None = None,status:str | None = None):
 @app.get("/tickets/summary")
 def get_tickets_summary():
     total = len(tickets)
-    open = 0
-    in_progress = 0
-    closed = 0
-    high_priority_active = 0
-    for ticket in tickets:
-        if ticket["status"] == "OPEN":
-            open += 1
-        if ticket["status"] == "IN_PROGRESS":
-            in_progress += 1 
-        if ticket["status"] == "CLOSED":
-            closed += 1
-        if ticket["priority"] == "HIGH" and ticket["status"] != "CLOSED":
-            high_priority_active += 1
+    open = len([ticket for ticket in tickets if ticket["status"] == "OPEN"])
+    in_progress = len([ticket for ticket in tickets if ticket["status"] == "IN_PROGRESS"])
+    closed = len([ticket for ticket in tickets if ticket["status"] == "CLOSED"])
+    high_priority_active = len([ticket for ticket in tickets if ticket["status"] != "CLOSED" and ticket["priority"].upper() == "HIGH"])
     return {
 "total": total,
 "open": open,
